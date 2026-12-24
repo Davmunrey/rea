@@ -243,6 +243,9 @@ size or deferred-size mode, including local Zip64 sizes. A deferred extent
 requires a matching data descriptor. Conflicting or unreadable extent claims
 leave coverage unknown even for directory or
 encrypted entries whose content is not opened; the listing remains available.
+Member paths come from the central directory. A local header that names its
+member with other bytes leaves coverage unknown, because a reader that follows
+local headers sees another path; a limitation gives the number of such records.
 Local Zip64 extra-field walks share a budget derived from the member region's
 byte length. Repeated references to one physical header reuse its parsed size;
 overlapping metadata that exhausts this proof budget stays unknown.

@@ -208,6 +208,7 @@ export const scanZipDirectory = (
       const localOffset = reader.u32(at + ZIP_CENTRAL_HEADER.localHeaderOffset);
       zip64 ||= needsZip64Fields(compressedSize, uncompressedSize, localOffset);
       locals.push({
+        name: bytes.subarray(name, extra),
         offset: localOffset,
         compressedSize,
         uncompressedSize,

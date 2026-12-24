@@ -10,6 +10,7 @@ import {
 } from "../apkSignature/apkSigningBlock.js";
 
 export interface ZipLocalRecord {
+  readonly name: Uint8Array;
   readonly offset: number;
   readonly compressedSize: number;
   readonly uncompressedSize: number;
@@ -24,6 +25,7 @@ export interface ZipMemberRegionAccount {
   readonly firstUnaccountedOffset: number | undefined;
   readonly unlocatedHeaders: number;
   readonly unverifiedExtents: number;
+  readonly conflictingNames: number;
 }
 
 const DATA_DESCRIPTOR_SIGNATURE = 0x08074b50;
@@ -70,6 +72,7 @@ export const accountZipMemberRegion = async (
   let firstUnaccountedOffset: number | undefined;
   let unlocatedHeaders = 0;
   let unverifiedExtents = 0;
+  let conflictingNames = 0;
   let localSizeOffset: number | undefined;
   let localSize: bigint | undefined;
   let localExtraBytesRemaining = directoryOffset;
@@ -77,6 +80,23 @@ export const accountZipMemberRegion = async (
     if (length > localExtraBytesRemaining) return undefined;
     localExtraBytesRemaining -= length;
     return view(offset, length);
+  };
+  const localNameMatches = async (
+    header: BinaryReader,
+    { name, offset }: ZipLocalRecord,
+  ) => {
+    if (header.u16(26) !== name.length) return false;
+    const at = offset + ZIP_LOCAL_HEADER_BYTES;
+    const cached =
+      window !== undefined &&
+      at >= window.start &&
+      at + name.length <= window.start + window.bytes.length
+        ? window.bytes.subarray(
+            at - window.start,
+            at - window.start + name.length,
+          )
+        : await read(at, name.length);
+    return Buffer.compare(cached, name) === 0;
   };
   const descriptorView = async (offset: number, length: number) =>
     new BinaryReader(Buffer.from(await read(offset, length)), true, "zip");
@@ -136,6 +156,7 @@ export const accountZipMemberRegion = async (
         continue;
       }
     }
+    if (!(await localNameMatches(header, record))) conflictingNames += 1;
     await gap(record.offset);
     if (end > cursor) {
       if (descriptor !== undefined) unverifiedExtents += 1;
@@ -164,6 +185,7 @@ export const accountZipMemberRegion = async (
     firstUnaccountedOffset,
     unlocatedHeaders,
     unverifiedExtents,
+    conflictingNames,
   };
 };
 
