@@ -109,6 +109,17 @@ it("refuses a local member the central directory does not list", async () => {
   });
 });
 
+it("refuses a member whose local header names another path", async () => {
+  const archive = Buffer.from(
+    zipArchive([{ name: "profile.txt", data: "hello" }]),
+  );
+  archive.write("payload.exe", archive.indexOf("profile.txt"));
+  expect(await readZipMemberBytes(archive)).toEqual({
+    ok: false,
+    error: "not a readable zip archive",
+  });
+});
+
 it("refuses a listing past the file budget instead of skipping the rest", async () => {
   expect(await readFiles({ zip_entries: 1 })).toEqual({
     ok: false,

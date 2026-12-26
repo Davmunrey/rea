@@ -192,6 +192,7 @@ const descriptorRecord = (
   data: Buffer,
   options: { crc32?: number | undefined; zip64?: true } = {},
 ) => ({
+  name: Buffer.from("a.txt"),
   offset: 0,
   compressedSize: data.length,
   uncompressedSize: data.length,
@@ -214,6 +215,7 @@ describe("ZIP listing coverage against the member region", () => {
     const bytes = Buffer.concat([Buffer.alloc(200), valid]);
     const records = [
       {
+        name: Buffer.from("a.txt"),
         offset: 100,
         compressedSize: 0,
         uncompressedSize: 0,
@@ -222,6 +224,7 @@ describe("ZIP listing coverage against the member region", () => {
         dataDescriptor: false,
       },
       {
+        name: Buffer.from("a.txt"),
         offset: 200,
         compressedSize: member("a.txt").data.length,
         uncompressedSize: member("a.txt").data.length,
@@ -333,6 +336,7 @@ describe("ZIP local member extents", () => {
       extra.writeBigUInt64LE(BigInt(data.length), compressedAt);
       header.writeUInt16LE(extra.length, 28);
       const record = {
+        name: Buffer.alloc(0),
         offset: 0,
         compressedSize: data.length,
         uncompressedSize: data.length,
@@ -369,6 +373,7 @@ describe("ZIP local member extents", () => {
       if (field === "name") bytes.writeUInt16LE(0xffff, 26);
       if (field === "extra") bytes.writeUInt16LE(0xffff, 28);
       const record = {
+        name: Buffer.from("a.txt"),
         offset: 0,
         compressedSize: field === "payload" ? bytes.length : first.data.length,
         uncompressedSize: first.data.length,
@@ -406,6 +411,64 @@ describe("ZIP local member extents", () => {
   });
 });
 
+describe("ZIP local member names", () => {
+  const conflicting = (records: number) => ({
+    status: "unknown",
+    limitations: [
+      `${String(records)} ZIP central directory record(s) name their member differently from its local file header; paths come from the central directory, and a reader that follows local headers sees another path.`,
+    ],
+  });
+
+  it.each(["z.txt", "longer.txt"])(
+    "leaves coverage unknown when the local header names a member %s",
+    async (name) => {
+      const listed = member("a.txt");
+      const other = member("b.txt");
+      const locals = [localEntry({ ...listed, name }), localEntry(other)];
+      const directory = Buffer.concat([
+        centralRecord(listed, 0),
+        centralRecord(other, locals[0]!.length),
+      ]);
+      const end = Buffer.alloc(22);
+      end.writeUInt32LE(0x06054b50, 0);
+      end.writeUInt16LE(2, 8);
+      end.writeUInt16LE(2, 10);
+      end.writeUInt32LE(directory.length, 12);
+      end.writeUInt32LE(Buffer.concat(locals).length, 16);
+      expect(await list(Buffer.concat([...locals, directory, end]))).toEqual({
+        paths: ["a.txt", "b.txt"],
+        coverage: [conflicting(1)],
+      });
+    },
+  );
+
+  it("compares repeated references without rereading the shared local header", async () => {
+    const name = "n".repeat(60_000);
+    const item = { ...member(name), data: Buffer.from("x") };
+    const bytes = Buffer.concat([localEntry(item), Buffer.alloc(70_000)]);
+    const record = {
+      name: Buffer.from("m".repeat(name.length)),
+      offset: 0,
+      compressedSize: 1,
+      uncompressedSize: 1,
+      crc32: crc32(item.data),
+      zip64: false,
+      dataDescriptor: false,
+    };
+    let readBytes = 0;
+    const account = await accountZipMemberRegion(
+      Array.from({ length: 64 }, () => record),
+      bytes.length,
+      async (at, length) => {
+        readBytes += length;
+        return bytes.subarray(at, at + length);
+      },
+    );
+    expect(account.conflictingNames).toBe(64);
+    expect(readBytes).toBeLessThanOrEqual(2 * bytes.length);
+  });
+});
+
 describe("ZIP deferred member extents", () => {
   it.each([false, true])(
     "checks contained deferred records without multiplying window reads (descriptor present: %s)",
@@ -425,6 +488,7 @@ describe("ZIP deferred member extents", () => {
       }
       const records = [
         {
+          name: Buffer.alloc(0),
           offset: 0,
           compressedSize: bytes.length - 30,
           uncompressedSize: bytes.length - 30,
@@ -433,6 +497,7 @@ describe("ZIP deferred member extents", () => {
           dataDescriptor: false,
         },
         ...Array.from({ length: 64 }, () => ({
+          name: Buffer.alloc(0),
           offset: 40,
           compressedSize: size,
           uncompressedSize: size,
@@ -478,6 +543,7 @@ describe("ZIP deferred member extents", () => {
     const account = await accountFixtureRegion(
       [
         {
+          name: Buffer.alloc(0),
           offset: 0,
           compressedSize: 64,
           uncompressedSize: 0,
@@ -486,6 +552,7 @@ describe("ZIP deferred member extents", () => {
           dataDescriptor: true,
         },
         {
+          name: Buffer.alloc(0),
           offset: 64,
           compressedSize: 1,
           uncompressedSize: 1,
@@ -512,6 +579,7 @@ describe("ZIP64 local metadata work", () => {
     header.writeUInt16LE(extra.length, 28);
     const bytes = Buffer.concat([header, extra]);
     const records = Array.from({ length: 64 }, () => ({
+      name: Buffer.alloc(0),
       offset: 0,
       compressedSize: 0,
       uncompressedSize: 0,
@@ -548,6 +616,7 @@ describe("ZIP64 local metadata work", () => {
       bytes.writeUInt16LE(0x9999, offset + 30);
       bytes.writeUInt16LE(1, offset + 32);
       return {
+        name: Buffer.alloc(0),
         offset,
         compressedSize: 0,
         uncompressedSize: 0,
