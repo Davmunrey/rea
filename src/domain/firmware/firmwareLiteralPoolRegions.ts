@@ -13,11 +13,11 @@ import {
 import {
   createSvdExpansionCharge,
   readSvdDeviceElement,
+  readSvdInteger,
   svdDimNames,
 } from "./firmwareSvdXml.js";
 import {
   formatHexAddress,
-  stripSvdLeadingZeros,
   type FirmwareLiteralPoolArchitecture,
   type FirmwareMmioRegionKind,
 } from "./firmwareMmio.js";
@@ -110,21 +110,10 @@ const CLASSIFICATION_CACHE_CAPACITY = 65_536;
 const SVD_COOPERATIVE_STEP = 16_384;
 
 const parseUnsigned32 = (raw: string): number | null => {
-  const normalized = raw.trim();
-  let parsed = Number.NaN;
-  if (/^0x[0-9a-fA-F]+$/u.test(normalized)) {
-    const sig = stripSvdLeadingZeros(normalized.slice(2));
-    if (sig.length > 8) return null;
-    parsed = Number.parseInt(sig, 16);
-  } else if (/^[0-9]+$/u.test(normalized)) {
-    const sig = stripSvdLeadingZeros(normalized);
-    if (sig.length > 10) return null;
-    parsed = Number.parseInt(sig, 10);
-  }
-  if (!Number.isSafeInteger(parsed) || parsed < 0 || parsed > 0xffff_ffff) {
-    return null;
-  }
-  return parsed;
+  const integer = readSvdInteger(raw);
+  if (integer === null || integer.digits.length > 10) return null;
+  const parsed = Number.parseInt(integer.digits, integer.radix);
+  return parsed <= 0xffff_ffff ? parsed : null;
 };
 
 const extractAddressBlockDescriptors = (
