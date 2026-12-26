@@ -1,3 +1,4 @@
+import { isUtf8 } from "node:buffer";
 import {
   adbHostFileName,
   type AdbHostFileNameReason,
@@ -11,6 +12,7 @@ import {
   type AdbDeviceObservation,
 } from "../domain/adb/adbDeviceAnalysis.js";
 
+import { pngSignatureOffset } from "../domain/pngHeader.js";
 import { parseAdbTransportIdentity } from "../domain/adb/adbTransportIdentity.js";
 
 const NO_SERIAL_PLACEHOLDER = "(no serial number)";
@@ -170,6 +172,21 @@ export const parseAdbDevicesOutput = (
     daemonStarted = hasSuccessfulDaemonStartNotice(stderr);
   }
   return { devices, unparsedLines: unparsed.facts(), daemonStarted };
+};
+
+const MAX_SCREENCAP_NOTICE_BYTES = 1024;
+
+export const splitScreencapOutput = (
+  output: Buffer,
+): { readonly png: Buffer; readonly notice: string | null } => {
+  const unsplit = { png: output, notice: null };
+  const offset = pngSignatureOffset(output);
+  if (offset <= 0 || offset > MAX_SCREENCAP_NOTICE_BYTES) return unsplit;
+  const prefix = output.subarray(0, offset);
+  const text = prefix.toString("utf8");
+  return isUtf8(prefix) && /^[\t\r\n\P{Cc}]+\n$/u.test(text)
+    ? { png: output.subarray(offset), notice: text.trim() }
+    : unsplit;
 };
 
 const DEVICE_PROPERTY_WHITELIST = [

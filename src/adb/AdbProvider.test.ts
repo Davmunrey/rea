@@ -128,7 +128,7 @@ const writeDeviceStub = (body: (root: string) => string) =>
       `if [ "$1" = "version" ]; then ${VERSION_BLOCK}; exit 0; fi\n${body(root)}`,
   );
 
-const writeScreenStub = async () => {
+const writeScreenStub = async (screencapOutput: Buffer = SCREEN_PNG) => {
   const stub = await writeDeviceStub(
     (root) => `if [ "$1" = "-s" ] && [ "$3" = "exec-out" ]; then
   cat "${join(root, "screen-fixture.png")}"
@@ -136,7 +136,7 @@ const writeScreenStub = async () => {
 fi
 exit 1`,
   );
-  await writeFile(join(stub.root, "screen-fixture.png"), SCREEN_PNG);
+  await writeFile(join(stub.root, "screen-fixture.png"), screencapOutput);
   return stub;
 };
 
@@ -1712,6 +1712,32 @@ it("captures the screen as a digested PNG with its dimensions", async () => {
     bytes: SCREEN_PNG.byteLength,
     sha256: createHash("sha256").update(SCREEN_PNG).digest("hex"),
   });
+  expect((await readFile(join(output, "screen.png"))).equals(SCREEN_PNG)).toBe(
+    true,
+  );
+});
+
+it("captures the PNG that follows a multiple-display warning from screencap", async () => {
+  const warning =
+    "[Warning] Multiple displays were found, but no display id was specified! Defaulting to the first display found, however this default is not guaranteed to be consistent across captures. A display id should be specified.";
+  const { binary, root } = await writeScreenStub(
+    Buffer.concat([Buffer.from(`${warning}\n`), SCREEN_PNG]),
+  );
+  const output = join(root, "captures");
+  const captured = await providerOver(binary).execute({
+    operation: "capture_adb_screen",
+    input: { serial: "foldable", output_directory: output },
+  });
+  if (!captured.ok) throw captured.error;
+  expect(captured.value.result).toMatchObject({
+    width: 1,
+    height: 1,
+    bytes: SCREEN_PNG.byteLength,
+    sha256: createHash("sha256").update(SCREEN_PNG).digest("hex"),
+  });
+  expect(captured.value.limitations).toContain(
+    `screencap printed a notice before the PNG, which screen.png omits: ${JSON.stringify(warning)}`,
+  );
   expect((await readFile(join(output, "screen.png"))).equals(SCREEN_PNG)).toBe(
     true,
   );

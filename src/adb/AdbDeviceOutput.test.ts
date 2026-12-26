@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   parseAdbDevicesOutput,
   parseGetpropOutput,
+  splitScreencapOutput,
   parsePackageListOutput,
   parsePmPathOutput,
 } from "./AdbDeviceOutput.js";
@@ -498,6 +499,32 @@ describe("ADB device states", () => {
       source_line: "emulator-5554          device transport_id:not-a-number",
       reason: "invalid_decimal",
     });
+  });
+});
+
+describe("splitScreencapOutput", () => {
+  const png = Buffer.from("\x89PNG\r\n\x1a\n", "latin1");
+
+  it("separates a printed notice from the PNG", () => {
+    const split = splitScreencapOutput(
+      Buffer.concat([Buffer.from("[Warning] Multiple displays\n"), png]),
+    );
+    expect(split.notice).toBe("[Warning] Multiple displays");
+    expect(split.png.equals(png)).toBe(true);
+  });
+
+  it.each([
+    ["output that starts with the PNG", png],
+    ["output without a PNG", Buffer.from("[Warning] no display\n")],
+    ["a binary prefix", Buffer.concat([Buffer.from([0, 1, 10]), png])],
+    ["invalid UTF-8", Buffer.concat([Buffer.from([0xff, 10]), png])],
+    ["an unterminated line", Buffer.concat([Buffer.from("notice"), png])],
+    [
+      "an oversized prefix",
+      Buffer.concat([Buffer.from(`${"a".repeat(1024)}\n`), png]),
+    ],
+  ])("leaves %s unchanged", (_, output) => {
+    expect(splitScreencapOutput(output)).toEqual({ png: output, notice: null });
   });
 });
 

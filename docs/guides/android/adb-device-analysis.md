@@ -129,7 +129,9 @@ existing analysis families directly, for example
 
 Screen capture validates the PNG signature, IHDR framing and checksum, dimensions,
 and encoding fields before publishing. Evidence records that pixel data remains
-undecoded.
+undecoded. On a device with several displays, such as a foldable, `screencap`
+prints a warning before the PNG and captures the first display it finds.
+`screen.png` holds only the PNG, and the warning appears in `limitations`.
 
 `start_adb_app` starts only a complete `package/activity` component belonging to
 the selected package. A malformed, empty, or different-package resolution is
