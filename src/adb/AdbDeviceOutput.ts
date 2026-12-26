@@ -174,21 +174,6 @@ export const parseAdbDevicesOutput = (
   return { devices, unparsedLines: unparsed.facts(), daemonStarted };
 };
 
-const MAX_SCREENCAP_NOTICE_BYTES = 1024;
-
-export const splitScreencapOutput = (
-  output: Buffer,
-): { readonly png: Buffer; readonly notice: string | null } => {
-  const unsplit = { png: output, notice: null };
-  const offset = pngSignatureOffset(output);
-  if (offset <= 0 || offset > MAX_SCREENCAP_NOTICE_BYTES) return unsplit;
-  const prefix = output.subarray(0, offset);
-  const text = prefix.toString("utf8");
-  return isUtf8(prefix) && /^[\t\r\n\P{Cc}]+\n$/u.test(text)
-    ? { png: output.subarray(offset), notice: text.trim() }
-    : unsplit;
-};
-
 const DEVICE_PROPERTY_WHITELIST = [
   "ro.build.version.release",
   "ro.build.version.sdk",
@@ -336,4 +321,19 @@ export const parsePmPathOutput = (
     });
   }
   return { paths, rejectedPaths, unparsedLines: unparsed.facts() };
+};
+
+const MAX_SCREENCAP_NOTICE_BYTES = 1024;
+
+export const splitScreencapOutput = (
+  output: Buffer,
+): { readonly png: Buffer; readonly notice: string | null } => {
+  const unsplit = { png: output, notice: null };
+  const offset = pngSignatureOffset(output);
+  if (offset <= 0 || offset > MAX_SCREENCAP_NOTICE_BYTES) return unsplit;
+  const prefix = output.subarray(0, offset);
+  const text = prefix.toString("utf8");
+  return isUtf8(prefix) && /^[\t\r\n\P{Cc}]+\n$/u.test(text)
+    ? { png: output.subarray(offset), notice: text.trim() }
+    : unsplit;
 };
