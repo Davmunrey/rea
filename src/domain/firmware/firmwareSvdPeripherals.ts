@@ -66,8 +66,8 @@ interface CachedSvdIndex {
   lastAmbiguousSpan: CachedAmbiguousSpan | null;
 }
 
-const HEX_UINT = /^0x([0-9a-fA-F]+)$/u;
-const DEC_UINT = /^([0-9]+)$/u;
+const HEX_UINT = /^\+?0[xX]([0-9a-fA-F]+)$/u;
+const DEC_UINT = /^\+?([0-9]+)$/u;
 const MAX_UINT64 = 0xffff_ffff_ffff_ffffn;
 const MAX_ADDR_SPACE_END = 0x1_0000_0000_0000_0000n;
 const MAX_HEX_SIGNIFICANT_DIGITS = 17;

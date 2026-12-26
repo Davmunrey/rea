@@ -20,6 +20,8 @@
 
 - Start a managed-only session without loading Ghidra, Hopper, IDA and Kuna implementations. [#15080](https://github.com/morluto/rea/issues/15080).
 
+- Keep CMSIS-SVD peripherals and registers whose addresses use a `0X` prefix or a leading `+`, such as `GPIOD` in the STM32F405 file.
+
 - Skip building JavaScript comparison examples when a CLI or MCP session does not request them. [#15080](https://github.com/morluto/rea/issues/15080).
 
 - Reuse completed size checks when linking and reading the same immutable MCP Evidence. Each read still checks the session and its current response limits. [#1065](https://github.com/morluto/rea/issues/1065).
