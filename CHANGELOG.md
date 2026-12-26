@@ -24,7 +24,7 @@
 
 - Reuse completed size checks when linking and reading the same immutable MCP Evidence. Each read still checks the session and its current response limits. [#1065](https://github.com/morluto/rea/issues/1065).
 
-- Name firmware registers that a CMSIS-SVD file declares inside `<cluster>` elements, including cluster arrays and nested clusters, such as `PWM0` `SEQ[0].PTR` on nRF52.
+- Name firmware registers that a CMSIS-SVD file declares inside `<cluster>` elements, such as `SEQ[0].PTR`, for RISC-V, MIPS, PowerPC and arm64 images. Cluster arrays and nested clusters expand.
 
 - Return an `invalid_request` error with the tool name, validation details and a recovery action when a served environment rejects MCP arguments. Replay answers and errors keep their target-content marker. [#18939](https://github.com/morluto/rea/issues/18939).
 
