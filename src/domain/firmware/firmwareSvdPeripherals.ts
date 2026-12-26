@@ -228,6 +228,62 @@ const readSvdPeripheralArray = (
   };
 };
 
+interface SvdRegisterScope {
+  readonly element: Element;
+  readonly prefix: string;
+  readonly offset: bigint;
+}
+
+const expandSvdClusters = (
+  regsEl: Element,
+  pName: string,
+  charge: (chars: number) => SvdPeripheralParseError | null,
+  skip: (message: string) => void,
+): Result<readonly SvdRegisterScope[], SvdPeripheralParseError> => {
+  const scopes: SvdRegisterScope[] = [
+    { element: regsEl, prefix: "", offset: 0n },
+  ];
+  for (const scope of scopes) {
+    for (const cluster of xmlChildrenNamed(scope.element, "cluster")) {
+      const rawName = xmlFirstChildTrimmedText(cluster, "name");
+      const label = `<cluster> ${scope.prefix}${rawName ?? "unnamed"} in ${pName}`;
+      const clusterOffset = parseBigUint(
+        xmlFirstChildTrimmedText(cluster, "addressOffset"),
+      );
+      if (rawName === null || clusterOffset === null) {
+        skip(`Skipped ${label} without a <name> and valid <addressOffset>.`);
+        continue;
+      }
+      const array = readSvdPeripheralArray(cluster, rawName);
+      if (array === null) {
+        skip(
+          `Skipped ${label} without a valid positive <dim> and <dimIncrement>.`,
+        );
+        continue;
+      }
+      if (cluster.hasAttribute("derivedFrom"))
+        skip(
+          `Registers that ${label} inherits with derivedFrom are not named.`,
+        );
+      for (let index = 0; index < array.count; index += 1) {
+        const offset =
+          scope.offset + clusterOffset + BigInt(index) * array.increment;
+        if (offset > MAX_UINT64) break;
+        const limitErr = charge(
+          scope.prefix.length + array.names.lengthAt(index) + 1,
+        );
+        if (limitErr !== null) return err(limitErr);
+        scopes.push({
+          element: cluster,
+          prefix: `${scope.prefix}${array.names.nameAt(index)}.`,
+          offset,
+        });
+      }
+    }
+  }
+  return ok(scopes);
+};
+
 export const parseSvdPeripheralMap = (
   svdXml: string,
   options?: SvdParseOptions,
@@ -353,12 +409,21 @@ export const parseSvdPeripheralMap = (
     const ownRegisters = new Map<bigint, SvdRegisterDescriptor>();
     let ownMaxRegEnd = 4n;
     const regsEl = xmlFirstChildNamed(pEl, "registers");
-    if (regsEl !== undefined) {
-      for (const rEl of xmlChildrenNamed(regsEl, "register")) {
-        const rName = xmlFirstChildTrimmedText(rEl, "name");
-        const rOff = parseBigUint(
+    const scopes =
+      regsEl === undefined
+        ? ok([])
+        : expandSvdClusters(regsEl, pName, chargeExpandedChars, (message) => {
+            if (skipped.length < MAX_SKIPPED_DIAGNOSTICS) skipped.push(message);
+          });
+    if (!scopes.ok) return scopes;
+    for (const scope of scopes.value) {
+      for (const rEl of xmlChildrenNamed(scope.element, "register")) {
+        const ownName = xmlFirstChildTrimmedText(rEl, "name");
+        const rName = ownName === null ? null : `${scope.prefix}${ownName}`;
+        const ownOffset = parseBigUint(
           xmlFirstChildTrimmedText(rEl, "addressOffset"),
         );
+        const rOff = ownOffset === null ? null : scope.offset + ownOffset;
         const rSize = parseBigUint(xmlFirstChildTrimmedText(rEl, "size"));
         const sizeBits = rSize !== null && rSize <= 64n ? Number(rSize) : null;
         const byteWidth = BigInt(Math.max(1, (sizeBits ?? 32) >> 3));
