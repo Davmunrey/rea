@@ -34,6 +34,40 @@ it.each([
   [".?AU?$W@$$BY0A@H@@", "struct", "W<int[]>"],
   [".?AU?$W@$$A6AXX_E@@", "struct", "W<void __cdecl(void) noexcept>"],
   [".?AU?$W@P6AXX_E@@", "struct", "W<void (__cdecl *)(void) noexcept>"],
+  [".?AU?$W@PEQO@N@@H@@", "struct", "W<int N::O::*>"],
+  [".?AU?$W@PERO@N@@Y02$$CBH@@", "struct", "W<int const (N::O::*)[3]>"],
+  [".?AU?$W@PEQO@N@@P6AHH@Z@@", "struct", "W<int (__cdecl *N::O::*)(int)>"],
+  [".?AU?$W@P8O@N@@EAAXXZ@@", "struct", "W<void (__cdecl N::O::*)(void)>"],
+  [".?AU?$W@P8O@N@@AEXXZ@@", "struct", "W<void (__thiscall N::O::*)(void)>"],
+  [
+    ".?AU?$W@P8O@N@@EBAHHZ_E@@",
+    "struct",
+    "W<int (__cdecl N::O::*)(int, ...) const noexcept>",
+  ],
+  [
+    ".?AU?$W@PEBQ8O@N@@EBAHXZ@@",
+    "struct",
+    "W<int (__cdecl N::O::*const *)(void) const>",
+  ],
+  [
+    ".?AU?$W@AEAY01P8O@N@@EAAXHPEAD@Z@@",
+    "struct",
+    "W<void (__cdecl N::O::*(&)[2])(int, char *)>",
+  ],
+  [
+    ".?AU?$W@$$A8@@EGDAXXZ@@",
+    "struct",
+    "W<void __cdecl(void) const volatile &>",
+  ],
+  [".?AU?$W@$$A8@@EHAAXXZ@@", "struct", "W<void __cdecl(void) &&>"],
+  [".?AU?$W@P6AX$$T@Z@@", "struct", "W<void (__cdecl *)(std::nullptr_t)>"],
+  [".?AU?$W@PEAPEIBH@@", "struct", "W<int const *__restrict *>"],
+  [".?AU?$W@PEFBH@@", "struct", "W<int const __unaligned *>"],
+  [
+    ".?AU?$W@P6AXP8O@N@@EAAXH@Z0@ZPEQ12@H@@",
+    "struct",
+    "W<void (__cdecl *)(void (__cdecl N::O::*)(int), void (__cdecl N::O::*)(int)), int N::O::*>",
+  ],
   [".?AUCaf\u00e9@@", "struct", "Caf\u00e9"],
   [
     ".?AV<lambda_ffa492133a711270f019f64b7c8b1c1e>@@",
@@ -46,6 +80,8 @@ it.each([
 
 it.each([
   ["a class local to a function", ".?AUmarshaler@?1??make@impl@@YAHX@Z@"],
+  ["a reference to a member", ".?AU?$W@AEQO@N@@H@@"],
+  ["a member function without qualifiers", ".?AU?$W@P8O@N@@XXZ@@"],
   ["trailing text", ".?AVCDoc@@X"],
   ["a missing end", ".?AVCDoc@"],
   ["an unknown back-reference", ".?AVCDoc@7@"],

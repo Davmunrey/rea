@@ -61,6 +61,13 @@ const QUALIFIERS: Readonly<Record<string, readonly string[]>> = {
   D: ["const", "volatile"],
 };
 
+const MEMBER_QUALIFIERS: Readonly<Record<string, readonly string[]>> = {
+  Q: [],
+  R: ["const"],
+  S: ["volatile"],
+  T: ["const", "volatile"],
+};
+
 interface TypeText {
   readonly before: string;
   readonly after: string;
@@ -192,7 +199,6 @@ class MsvcTypeNameReader {
       return undefined;
     if (this.#take("$0")) return this.#integer();
     if (this.#take("$$Y")) return this.#qualifiedName();
-    if (this.#take("$$T")) return "std::nullptr_t";
     return joined(this.#type());
   }
 
@@ -215,6 +221,9 @@ class MsvcTypeNameReader {
       if (reference !== undefined)
         return this.#references.parameters[reference] ?? this.#fail();
       if (this.#take("$$A6")) return this.#functionType("");
+      if (this.#take("$$A8@@"))
+        return this.#functionType("", this.#memberSuffix());
+      if (this.#take("$$T")) return { before: "std::nullptr_t", after: "" };
       if (this.#take("$$B")) return this.#type();
       if (this.#take("$$C")) return this.#qualified();
       if (this.#take("?")) return this.#qualified();
@@ -232,7 +241,10 @@ class MsvcTypeNameReader {
   }
 
   #qualified(): TypeText {
-    const qualifier = this.#oneOf(QUALIFIERS) ?? this.#fail();
+    return this.#withQualifiers(this.#oneOf(QUALIFIERS) ?? this.#fail());
+  }
+
+  #withQualifiers(qualifier: readonly string[]): TypeText {
     const { before, after } = this.#type();
     const held = /(?:\b(?:const|volatile) ?)*$/u.exec(before)?.[0] ?? "";
     const added = qualifier.filter((word) => !held.includes(word)).join(" ");
@@ -241,9 +253,22 @@ class MsvcTypeNameReader {
 
   #pointer(symbol: string, qualifier: string): TypeText {
     if (this.#take("6")) return this.#functionType(symbol + qualifier);
+    if (symbol === "*" && this.#take("8")) {
+      const owner = this.#qualifiedName();
+      const suffix = this.#memberSuffix();
+      return this.#functionType(`${owner}::*${qualifier}`, suffix);
+    }
     this.#take("E");
-    const { before, after } = this.#qualified();
-    const declarator = symbol + qualifier;
+    const restrict = this.#take("I") ? "__restrict" : "";
+    const unaligned = this.#take("F") ? " __unaligned" : "";
+    const member = symbol === "*" ? this.#oneOf(MEMBER_QUALIFIERS) : undefined;
+    const owner = member === undefined ? "" : `${this.#qualifiedName()}::`;
+    const pointee =
+      member === undefined ? this.#qualified() : this.#withQualifiers(member);
+    const before = pointee.before + unaligned;
+    const { after } = pointee;
+    const words = [qualifier, restrict].filter((word) => word !== "");
+    const declarator = owner + symbol + words.join(" ");
     return after === "" || after.startsWith(")")
       ? { before: this.#bounded(spaced(before) + declarator), after }
       : {
@@ -264,13 +289,20 @@ class MsvcTypeNameReader {
     return { before, after: this.#bounded(sizes + after) };
   }
 
-  #functionType(pointer: string): TypeText {
+  #memberSuffix(): string {
+    this.#take("E");
+    const reference = this.#take("G") ? " &" : this.#take("H") ? " &&" : "";
+    const qualifier = this.#oneOf(QUALIFIERS) ?? this.#fail();
+    return qualifier.map((word) => ` ${word}`).join("") + reference;
+  }
+
+  #functionType(pointer: string, suffix = ""): TypeText {
     const convention = this.#oneOf(CALLING_CONVENTIONS) ?? this.#fail();
     const result = this.#type();
     const parameters = this.#parameters();
     const noexcept = this.#take("_E") ? " noexcept" : "";
     if (noexcept === "" && !this.#take("Z")) this.#fail();
-    const after = `(${parameters})${noexcept}${result.after}`;
+    const after = `(${parameters})${suffix}${noexcept}${result.after}`;
     return pointer === ""
       ? {
           before: `${result.before} ${convention}`,
