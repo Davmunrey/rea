@@ -174,6 +174,11 @@ file. A file that is itself a compressed stream, including a whole-file gzip
 such as `Image.gz`, is reported as `unsupported` with its codec and is not
 inflated. Only a gzip payload inside a bzImage is inflated.
 
+An ARM `zImage` is recognized by its magic number `0x016F2818` at offset `0x24`.
+Its compressed kernel is not located or inflated, so `payload.status` is
+`unsupported` with a null codec and offset. Extract the kernel with an external
+tool, then inspect the extracted file.
+
 ## Limits and failures
 
 The selected file is limited to 64 MiB by default (512 MiB maximum). An IKCFG

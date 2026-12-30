@@ -142,6 +142,15 @@ export const bzImageXzFixture = (): Buffer =>
     concat(Buffer.from([0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00]), Buffer.alloc(8)),
   );
 
+const UBUNTU_ARMHF_ZIMAGE_HEADER =
+  "4d5a25e24d5a25e20000a0e10000a0e10000a0e10000a0e10000a0e10000a0e1f60300ea18286f01000000000082c6000102030445454545b4f2000040000000";
+
+export const armZImageFixture = (): Buffer =>
+  concat(
+    Buffer.from(UBUNTU_ARMHF_ZIMAGE_HEADER, "hex"),
+    gzipSync(searchedPayload()),
+  );
+
 export const headerCrcGzipMember = (
   plain: Buffer,
   headerCrc?: number,

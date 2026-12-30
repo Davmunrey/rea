@@ -180,15 +180,15 @@ const payloadAgrees = (report: KernelBuildConfig): boolean => {
   if (payload.inflated_bytes !== null && payload.status !== "inflated")
     return false;
   if (payload.container === "file") {
-    if (payload.status === "uncompressed")
-      return (
-        payload.codec === null &&
-        payload.offset === null &&
-        payload.bytes === null
-      );
+    const unlocated =
+      payload.codec === null &&
+      payload.offset === null &&
+      payload.bytes === null;
+    if (payload.status === "uncompressed") return unlocated;
+    if (payload.status !== "unsupported" || report.format !== "file")
+      return false;
+    if (unlocated) return true;
     return (
-      payload.status === "unsupported" &&
-      report.format === "file" &&
       payload.codec !== null &&
       payload.offset === 0 &&
       payload.bytes === report.artifact.bytes

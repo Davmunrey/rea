@@ -836,6 +836,21 @@ const readBzImage = (
     : { kind: "payload", payload };
 };
 
+const ARM_ZIMAGE_MAGIC = 0x016f2818;
+const ARM_ZIMAGE_MAGIC_OFFSET = 0x24;
+const ARM_ZIMAGE_HEADER_BYTES = 0x30;
+
+const isArmZImage = (prefix: Buffer): boolean =>
+  prefix.length >= ARM_ZIMAGE_HEADER_BYTES &&
+  [true, false].some((little) => {
+    const reader = new BinaryReader(prefix, little, "ARM zImage");
+    return (
+      reader.u32(ARM_ZIMAGE_MAGIC_OFFSET) === ARM_ZIMAGE_MAGIC &&
+      reader.u32(ARM_ZIMAGE_MAGIC_OFFSET + 8) >
+        reader.u32(ARM_ZIMAGE_MAGIC_OFFSET + 4)
+    );
+  });
+
 const closedReport = (
   artifact: Report["artifact"],
   format: Report["format"],
@@ -1028,6 +1043,23 @@ const parseKernelBuildConfigCore = async (
         "payload_codec_unsupported",
         "unsupported",
         `This file starts with a ${whole} stream and has no x86 setup header. It was not inflated. ${NOT_SEARCHED}`,
+      );
+    if (isArmZImage(prefix))
+      return closedReport(
+        artifact,
+        "file",
+        input,
+        {
+          container: "file",
+          codec: null,
+          status: "unsupported",
+          offset: null,
+          bytes: null,
+          inflated_bytes: null,
+        },
+        "payload_codec_unsupported",
+        "unsupported",
+        `This file is an ARM zImage, whose kernel is compressed after the boot code. It was not inflated. ${NOT_SEARCHED}`,
       );
   }
   return reportFromSearch(

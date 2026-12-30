@@ -8,6 +8,7 @@ import {
 import { ok } from "../../domain/result.js";
 import { AnalysisOutputError } from "../../domain/analysisErrorCore.js";
 import {
+  armZImageFixture,
   bzImageGzipFixture,
   bzImageXzFixture,
   kernelBuildConfigFixture,
@@ -50,6 +51,22 @@ it("records file ranges only for file-space locations", async () => {
       end: (report.payload.offset ?? 0) + (report.payload.bytes ?? 0),
     },
   ]);
+});
+
+it("accepts an unsearched ARM zImage without a payload range and rejects half of one", async () => {
+  const report = await reportOf(armZImageFixture());
+  const result = await serviceFor(report).inspect({ path });
+  if (!result.ok) throw result.error;
+  expect(result.value.normalized_result).toMatchObject({
+    config: { status: "unsupported" },
+    coverage: { status: "unsupported" },
+  });
+  expect(
+    await serviceFor({
+      ...report,
+      payload: { ...report.payload, offset: 0 },
+    }).inspect({ path }),
+  ).toMatchObject({ ok: false, error: expect.any(AnalysisOutputError) });
 });
 
 it("refuses file coordinates for metadata read from an inflated payload", async () => {

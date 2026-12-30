@@ -11,6 +11,7 @@ import {
   type InspectKernelBuildConfigInput,
 } from "../../domain/native/kernelBuildConfig.js";
 import {
+  armZImageFixture,
   badCrcKernelConfigFixture,
   bzImageFixture,
   bzImageGzipFixture,
@@ -480,6 +481,34 @@ it("names a whole-file codec stream without inflating it", async () => {
     config: { status: "unsupported" },
     next_probe: { operation: "external_decompression" },
   });
+});
+
+it.each([
+  ["little", (header: Buffer) => header],
+  ["big", (header: Buffer) => header.swap32()],
+] as const)(
+  "does not report the config of a compressed %s-endian ARM zImage as absent",
+  async (_byteOrder, reorder) => {
+    const image = armZImageFixture();
+    reorder(image.subarray(0, 0x40));
+    const report = await parse(image);
+    expect(report).toMatchObject({
+      payload: { container: "file", codec: null, status: "unsupported" },
+      next_probe: { operation: "external_decompression" },
+      banner: { status: "unknown" },
+      config: { status: "unsupported", reason: "payload_codec_unsupported" },
+      coverage: { status: "unsupported", examined_bytes: 0 },
+    });
+    expect(report.limitations.at(-1)).toContain("ARM zImage");
+  },
+);
+
+it("searches a file whose ARM zImage magic has no image extent", async () => {
+  const image = armZImageFixture();
+  image.writeUInt32LE(0, 0x2c);
+  const report = await parse(Buffer.concat([image, embeddedKernelConfig()]));
+  expect(report.payload.status).toBe("uncompressed");
+  expect(report.config.status).toBe("present");
 });
 
 it("fails closed when a config exceeds its entry or inflation budget", async () => {
