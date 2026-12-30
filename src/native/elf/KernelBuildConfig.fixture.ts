@@ -142,6 +142,33 @@ export const bzImageXzFixture = (): Buffer =>
     concat(Buffer.from([0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00]), Buffer.alloc(8)),
   );
 
+const UBUNTU_S390X_STARTUP =
+  "a7f4000c000000005333393045500001a7f400cc07070707920100a31f00a718";
+
+export const s390xBootImageFixture = (payload?: Buffer): Buffer =>
+  concat(
+    Buffer.alloc(0x10000),
+    Buffer.from(UBUNTU_S390X_STARTUP, "hex"),
+    payload ?? gzipSync(searchedPayload()),
+  );
+
+export const unifiedKernelImageFixture = (
+  payload = bzImageGzipFixture(),
+  sectionName = ".linux",
+): Buffer => {
+  const header = Buffer.alloc(0x200);
+  header.write("MZ", 0, "latin1");
+  header.writeUInt32LE(0x80, 0x3c);
+  header.write("PE\0\0", 0x80, "latin1");
+  header.writeUInt16LE(2, 0x86);
+  header.writeUInt16LE(0x70, 0x94);
+  header.write(".text", 0x108, "latin1");
+  header.write(sectionName, 0x130, "latin1");
+  return concat(header, payload);
+};
+
+export const uncompressedKernelPayload = (): Buffer => searchedPayload();
+
 export const headerCrcGzipMember = (
   plain: Buffer,
   headerCrc?: number,

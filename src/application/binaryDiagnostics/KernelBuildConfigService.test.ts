@@ -11,6 +11,7 @@ import {
   bzImageGzipFixture,
   bzImageXzFixture,
   kernelBuildConfigFixture,
+  s390xBootImageFixture,
   nonConfigGzipFixture,
   truncatedKernelConfigFixture,
 } from "../../native/elf/KernelBuildConfig.fixture.js";
@@ -195,6 +196,16 @@ it("rejects provider reports with inconsistent bounds, framing, or coverage", as
         },
       ]),
     },
+  });
+});
+
+it("accepts an s390x boot image report whose codec is unknown", async () => {
+  const report = await reportOf(s390xBootImageFixture());
+  const result = await serviceFor(report).inspect({ path });
+  if (!result.ok) throw result.error;
+  expect(result.value.normalized_result).toMatchObject({
+    payload: { codec: null, status: "unsupported" },
+    config: { status: "unsupported" },
   });
 });
 

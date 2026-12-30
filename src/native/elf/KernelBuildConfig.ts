@@ -999,6 +999,51 @@ const bzImageReport = async (
   );
 };
 
+const S390X_BOOT_MAGIC = Buffer.from("S390EP", "latin1");
+const S390X_BOOT_MAGIC_OFFSET = 0x10008;
+
+const isS390xBootImage = async (span: ByteSpan): Promise<boolean> =>
+  span.size >= S390X_BOOT_MAGIC_OFFSET + S390X_BOOT_MAGIC.length &&
+  S390X_BOOT_MAGIC.equals(
+    await span.readRange(S390X_BOOT_MAGIC_OFFSET, S390X_BOOT_MAGIC.length),
+  );
+
+const PE_SECTION_BYTES = 40;
+const PE_FILE_HEADER_BYTES = 24;
+
+const isUnifiedKernelImage = async (
+  span: ByteSpan,
+  prefix: Buffer,
+): Promise<boolean> => {
+  if (prefix.length < 0x40 || prefix.toString("latin1", 0, 2) !== "MZ")
+    return false;
+  const header = new BinaryReader(prefix, true, "PE").u32(0x3c);
+  if (header + PE_FILE_HEADER_BYTES > span.size) return false;
+  const file = new BinaryReader(
+    await span.readRange(header, PE_FILE_HEADER_BYTES),
+    true,
+    "PE",
+  );
+  if (file.u32(0) !== 0x4550) return false;
+  const table = header + PE_FILE_HEADER_BYTES + file.u16(20);
+  const tableBytes = file.u16(6) * PE_SECTION_BYTES;
+  if (table + tableBytes > span.size) return false;
+  const sections = await span.readRange(table, tableBytes);
+  for (let at = 0; at < tableBytes; at += PE_SECTION_BYTES)
+    if (sections.toString("latin1", at, at + 8) === ".linux\0\0") return true;
+  return false;
+};
+
+const unreachedKernel = async (
+  span: ByteSpan,
+  prefix: Buffer,
+): Promise<string | null> => {
+  if (await isS390xBootImage(span)) return "an s390x boot image";
+  if (await isUnifiedKernelImage(span, prefix))
+    return "a unified kernel image, a PE file with a .linux section";
+  return null;
+};
+
 const parseKernelBuildConfigCore = async (
   span: ByteSpan,
   artifact: Report["artifact"],
@@ -1030,7 +1075,7 @@ const parseKernelBuildConfigCore = async (
         `This file starts with a ${whole} stream and has no x86 setup header. It was not inflated. ${NOT_SEARCHED}`,
       );
   }
-  return reportFromSearch(
+  const report = await reportFromSearch(
     artifact,
     elf ? "elf" : "file",
     input,
@@ -1048,6 +1093,30 @@ const parseKernelBuildConfigCore = async (
       extraLimitations: [],
     },
     signal,
+  );
+  if (
+    elf ||
+    report.banner.status !== "absent" ||
+    report.config.status !== "absent"
+  )
+    return report;
+  const unreached = await unreachedKernel(span, prefix);
+  if (unreached === null) return report;
+  return closedReport(
+    artifact,
+    "file",
+    input,
+    {
+      container: "file",
+      codec: null,
+      status: "unsupported",
+      offset: 0,
+      bytes: span.size,
+      inflated_bytes: null,
+    },
+    "payload_codec_unsupported",
+    "unsupported",
+    `This file is ${unreached}. Its uncompressed bytes hold no kernel banner, as when the kernel is compressed. Nothing was inflated, so the banner and embedded config are not reported as absent.`,
   );
 };
 

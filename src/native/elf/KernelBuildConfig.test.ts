@@ -25,8 +25,11 @@ import {
   plainIkcfgStringFixture,
   SAMPLE_KERNEL_BANNER,
   SAMPLE_KERNEL_CONFIG,
+  s390xBootImageFixture,
   trailingBytesKernelConfigFixture,
   truncatedKernelConfigFixture,
+  uncompressedKernelPayload,
+  unifiedKernelImageFixture,
 } from "./KernelBuildConfig.fixture.js";
 import {
   KernelBuildConfigBudgetFailure,
@@ -480,6 +483,58 @@ it("names a whole-file codec stream without inflating it", async () => {
     config: { status: "unsupported" },
     next_probe: { operation: "external_decompression" },
   });
+});
+
+const compressedPayload = () => gzipSync(uncompressedKernelPayload());
+
+it.each([
+  ["s390x boot image", s390xBootImageFixture],
+  ["unified kernel image", unifiedKernelImageFixture],
+] as const)(
+  "does not report an absent config for a compressed kernel: %s",
+  async (name, fixture) => {
+    const image = fixture(compressedPayload());
+    const report = await parse(image);
+    expect(report).toMatchObject({
+      payload: {
+        container: "file",
+        codec: null,
+        status: "unsupported",
+        offset: 0,
+        bytes: image.length,
+      },
+      next_probe: { operation: "external_decompression" },
+      banner: { status: "unknown" },
+      config: { status: "unsupported", reason: "payload_codec_unsupported" },
+      coverage: { status: "unsupported", examined_bytes: 0 },
+    });
+    expect(report.limitations.at(-1)).toContain(name);
+  },
+);
+
+it.each([
+  ["s390x boot image", s390xBootImageFixture],
+  ["unified kernel image", unifiedKernelImageFixture],
+] as const)(
+  "reads the banner and config of an uncompressed kernel: %s",
+  async (_name, fixture) => {
+    expect(await parse(fixture(uncompressedKernelPayload()))).toMatchObject({
+      payload: { status: "uncompressed" },
+      banner: { status: "present", version: "6.6.0" },
+      config: { status: "present" },
+      coverage: { status: "complete" },
+    });
+  },
+);
+
+it("keeps the search result of a PE file without a .linux section", async () => {
+  const image = unifiedKernelImageFixture(compressedPayload(), ".rdata");
+  for (const bytes of [image, image.subarray(0, 0x120)])
+    expect(await parse(bytes)).toMatchObject({
+      payload: { status: "uncompressed" },
+      config: { status: "absent" },
+      coverage: { status: "complete" },
+    });
 });
 
 it("fails closed when a config exceeds its entry or inflation budget", async () => {

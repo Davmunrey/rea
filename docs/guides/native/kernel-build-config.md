@@ -174,6 +174,11 @@ file. A file that is itself a compressed stream, including a whole-file gzip
 such as `Image.gz`, is reported as `unsupported` with its codec and is not
 inflated. Only a gzip payload inside a bzImage is inflated.
 
+An s390x boot image and a unified kernel image (a PE file with a `.linux`
+section) are searched as they are. When neither a banner nor a config is found,
+as when the kernel inside is compressed, the result is `unsupported` with a null
+codec instead of `absent`. Extract that kernel first, then inspect it.
+
 ## Limits and failures
 
 The selected file is limited to 64 MiB by default (512 MiB maximum). An IKCFG
