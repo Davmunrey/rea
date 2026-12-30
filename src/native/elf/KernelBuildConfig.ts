@@ -851,6 +851,21 @@ const isArmZImage = (prefix: Buffer): boolean =>
     );
   });
 
+const EFI_ZBOOT_MAGIC = "zimg";
+
+const isEfiZboot = (prefix: Buffer): boolean =>
+  prefix.toString("latin1", 0, 2) === "MZ" &&
+  prefix.toString("latin1", 4, 8) === EFI_ZBOOT_MAGIC;
+
+const S390X_BOOT_MAGIC = "S390EP";
+const S390X_BOOT_MAGIC_OFFSET = 0x10008;
+
+const isS390xBootImage = async (span: ByteSpan): Promise<boolean> =>
+  span.size >= S390X_BOOT_MAGIC_OFFSET + S390X_BOOT_MAGIC.length &&
+  (
+    await span.readRange(S390X_BOOT_MAGIC_OFFSET, S390X_BOOT_MAGIC.length)
+  ).toString("latin1") === S390X_BOOT_MAGIC;
+
 const closedReport = (
   artifact: Report["artifact"],
   format: Report["format"],
@@ -882,6 +897,28 @@ const closedReport = (
 
 const NOT_SEARCHED =
   "The banner and embedded config were not searched and are not reported as absent.";
+
+const compressedImageReport = (
+  artifact: Report["artifact"],
+  input: InspectKernelBuildConfigInput,
+  limitation: string,
+): Report =>
+  closedReport(
+    artifact,
+    "file",
+    input,
+    {
+      container: "file",
+      codec: null,
+      status: "unsupported",
+      offset: null,
+      bytes: null,
+      inflated_bytes: null,
+    },
+    "payload_codec_unsupported",
+    "unsupported",
+    limitation,
+  );
 
 const bzImageReport = async (
   span: ByteSpan,
@@ -1045,24 +1082,19 @@ const parseKernelBuildConfigCore = async (
         `This file starts with a ${whole} stream and has no x86 setup header. It was not inflated. ${NOT_SEARCHED}`,
       );
     if (isArmZImage(prefix))
-      return closedReport(
+      return compressedImageReport(
         artifact,
-        "file",
         input,
-        {
-          container: "file",
-          codec: null,
-          status: "unsupported",
-          offset: null,
-          bytes: null,
-          inflated_bytes: null,
-        },
-        "payload_codec_unsupported",
-        "unsupported",
         `This file is an ARM zImage, whose kernel is compressed after the boot code. It was not inflated. ${NOT_SEARCHED}`,
       );
+    if (isEfiZboot(prefix))
+      return compressedImageReport(
+        artifact,
+        input,
+        `This file is an EFI zboot image, whose kernel is compressed after the EFI stub. It was not inflated. ${NOT_SEARCHED}`,
+      );
   }
-  return reportFromSearch(
+  const report = await reportFromSearch(
     artifact,
     elf ? "elf" : "file",
     input,
@@ -1081,6 +1113,16 @@ const parseKernelBuildConfigCore = async (
     },
     signal,
   );
+  return !elf &&
+    report.banner.status === "absent" &&
+    report.config.status === "absent" &&
+    (await isS390xBootImage(span))
+    ? compressedImageReport(
+        artifact,
+        input,
+        "This file is an s390x boot image with no kernel banner outside its compressed kernel. The kernel was not inflated, so its banner and embedded config are not reported as absent.",
+      )
+    : report;
 };
 
 export const parseKernelBuildConfigFromHandle = async (

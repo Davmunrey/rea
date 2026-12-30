@@ -174,8 +174,14 @@ file. A file that is itself a compressed stream, including a whole-file gzip
 such as `Image.gz`, is reported as `unsupported` with its codec and is not
 inflated. Only a gzip payload inside a bzImage is inflated.
 
-An ARM `zImage` is recognized by its magic number `0x016F2818` at offset `0x24`.
-Its compressed kernel is not located or inflated, so `payload.status` is
+Three other boot images also hold a compressed kernel:
+
+- an ARM `zImage`, recognized by its magic number `0x016F2818` at offset `0x24`
+- an EFI zboot image, recognized by `MZ` at offset 0 and `zimg` at offset 4
+- an s390x boot image, recognized by `S390EP` at offset `0x10008`, when neither
+  a banner nor a config is found in its uncompressed bytes
+
+The compressed kernel is not located or inflated, so `payload.status` is
 `unsupported` with a null codec and offset. Extract the kernel with an external
 tool, then inspect the extracted file.
 

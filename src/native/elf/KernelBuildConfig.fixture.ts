@@ -151,6 +151,30 @@ export const armZImageFixture = (): Buffer =>
     gzipSync(searchedPayload()),
   );
 
+export const efiZbootFixture = (): Buffer => {
+  const header = Buffer.alloc(0x40);
+  header.write("MZ", 0, "latin1");
+  header.write("zimg", 4, "latin1");
+  const payload = gzipSync(searchedPayload());
+  header.writeUInt32LE(header.length, 8);
+  header.writeUInt32LE(payload.length, 12);
+  header.write("gzip", 24, "latin1");
+  return concat(header, payload);
+};
+
+const UBUNTU_S390X_STARTUP =
+  "a7f4000c000000005333393045500001a7f400cc07070707920100a31f00a718";
+
+export const s390xBootImageFixture = (payload?: Buffer): Buffer =>
+  concat(
+    Buffer.alloc(0x10000),
+    Buffer.from(UBUNTU_S390X_STARTUP, "hex"),
+    payload ?? gzipSync(searchedPayload()),
+  );
+
+export const uncompressedS390xBootImageFixture = (): Buffer =>
+  s390xBootImageFixture(searchedPayload());
+
 export const headerCrcGzipMember = (
   plain: Buffer,
   headerCrc?: number,

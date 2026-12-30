@@ -17,6 +17,7 @@ import {
   bzImageGzipFixture,
   bzImageTruncatedGzipFixture,
   bzImageXzFixture,
+  efiZbootFixture,
   embeddedKernelConfig,
   headerCrcGzipMember,
   kernelBuildConfigFixture,
@@ -26,8 +27,10 @@ import {
   plainIkcfgStringFixture,
   SAMPLE_KERNEL_BANNER,
   SAMPLE_KERNEL_CONFIG,
+  s390xBootImageFixture,
   trailingBytesKernelConfigFixture,
   truncatedKernelConfigFixture,
+  uncompressedS390xBootImageFixture,
 } from "./KernelBuildConfig.fixture.js";
 import {
   KernelBuildConfigBudgetFailure,
@@ -509,6 +512,33 @@ it("searches a file whose ARM zImage magic has no image extent", async () => {
   const report = await parse(Buffer.concat([image, embeddedKernelConfig()]));
   expect(report.payload.status).toBe("uncompressed");
   expect(report.config.status).toBe("present");
+});
+
+it.each([
+  ["EFI zboot image", efiZbootFixture],
+  ["s390x boot image", s390xBootImageFixture],
+] as const)(
+  "does not report the config of a compressed %s as absent",
+  async (name, fixture) => {
+    const report = await parse(fixture());
+    expect(report).toMatchObject({
+      payload: { container: "file", codec: null, status: "unsupported" },
+      next_probe: { operation: "external_decompression" },
+      banner: { status: "unknown" },
+      config: { status: "unsupported", reason: "payload_codec_unsupported" },
+      coverage: { status: "unsupported", examined_bytes: 0 },
+    });
+    expect(report.limitations.at(-1)).toContain(name);
+  },
+);
+
+it("still reads the banner and config of an uncompressed s390x boot image", async () => {
+  expect(await parse(uncompressedS390xBootImageFixture())).toMatchObject({
+    payload: { status: "uncompressed" },
+    banner: { status: "present", version: "6.6.0" },
+    config: { status: "present" },
+    coverage: { status: "complete" },
+  });
 });
 
 it("fails closed when a config exceeds its entry or inflation budget", async () => {
